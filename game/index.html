@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Kart Grand Prix — 3D Kart Racer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1440;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .panel { background: rgba(18, 10, 38, 0.62); border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 14px; backdrop-filter: blur(3px); }
+  /* Leaderboard, top-left */
+  #board { position: fixed; top: 14px; left: 14px; padding: 8px 12px 8px 10px; min-width: 168px; }
+  #board h3 { margin: 0 0 5px; font-size: 12px; letter-spacing: 2px; color: #ffd83d; }
+  #board ol { margin: 0; padding: 0; list-style: none; font-size: 14px; font-weight: 650; }
+  #board li { display: flex; align-items: center; gap: 7px; padding: 1.5px 0; opacity: 0.92; }
+  #board li.me { color: #ffd83d; opacity: 1; }
+  #board .dot { width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.85); flex: none; }
+  #board .gap { margin-left: auto; font-size: 12px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+  /* Lap + timer, top-centre */
+  #racebar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    padding: 7px 20px; text-align: center; }
+  #lap { font-size: 21px; font-weight: 900; letter-spacing: 1px; }
+  #lap b { color: #ffd83d; }
+  #timer { font-size: 14px; font-variant-numeric: tabular-nums; opacity: 0.92; }
+  /* Position, top-right */
+  #posbox { position: fixed; top: 14px; right: 16px; padding: 6px 18px 8px; text-align: center; }
+  #pos { font-size: 46px; font-weight: 950; line-height: 1; color: #ffd83d;
+    text-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+  #pos small { font-size: 20px; color: #fff; }
+  #poslabel { font-size: 11px; letter-spacing: 3px; opacity: 0.85; }
+  /* Minimap, bottom-left */
+  #minimap-wrap { position: fixed; left: 14px; bottom: 14px; padding: 8px; text-align: center; }
+  #minimap { display: block; }
+  #minimap-wrap div { font-size: 10px; letter-spacing: 2px; opacity: 0.8; margin-top: 2px; }
+  /* Speed + item, bottom-right */
+  #speedbox { position: fixed; right: 16px; bottom: 14px; padding: 10px 18px; text-align: right; min-width: 196px; }
+  #speed { font-size: 44px; font-weight: 950; line-height: 1; font-variant-numeric: tabular-nums; }
+  #speed small { font-size: 16px; opacity: 0.85; }
+  #speedbar { height: 9px; border-radius: 5px; background: rgba(255,255,255,0.18); margin-top: 7px; overflow: hidden; }
+  #speedfill { height: 100%; width: 0%; border-radius: 5px;
+    background: linear-gradient(90deg, #39d5ff, #8dff6a 55%, #ffd83d 80%, #ff5a5a); }
+  #itemslot { position: fixed; right: 228px; bottom: 14px; width: 92px; height: 92px; padding: 6px;
+    text-align: center; border-width: 2px; }
+  #itemicon { font-size: 40px; line-height: 1.15; }
+  #itemname { font-size: 12px; font-weight: 850; letter-spacing: 1px; }
+  #itemhint { font-size: 10px; opacity: 0.75; }
+  #itemslot.ready { border-color: #ffd83d; box-shadow: 0 0 18px rgba(255,216,61,0.55); }
+  /* Centre message + countdown */
+  #message { position: fixed; top: 21%; left: 50%; transform: translateX(-50%) scale(1);
+    font-size: 44px; font-weight: 950; letter-spacing: 1px; text-align: center; white-space: nowrap;
+    color: #fff; text-shadow: 0 4px 0 rgba(90,20,120,0.75), 0 0 26px rgba(255,140,42,0.65);
+    opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  #message.show { opacity: 1; }
+  #countdown { position: fixed; top: 34%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 130px; font-weight: 950; color: #ffd83d; pointer-events: none;
+    text-shadow: 0 6px 0 rgba(90,20,120,0.8), 0 0 44px rgba(255,140,42,0.8); }
+  #lights { position: fixed; top: 24%; left: 50%; transform: translateX(-50%); display: none; gap: 14px;
+    padding: 12px 18px; }
+  #lights span { width: 34px; height: 34px; border-radius: 50%; background: #3a3f5c;
+    border: 3px solid rgba(255,255,255,0.5); display: block; }
+  #lights span.red { background: #ff3b30; box-shadow: 0 0 22px #ff3b30; }
+  #lights span.green { background: #35e065; box-shadow: 0 0 22px #35e065; }
+  /* Title screen */
+  #title { position: fixed; inset: 0; display: flex; align-items: flex-end;
+    background: linear-gradient(180deg, rgba(30,8,60,0.25), transparent 38%, rgba(24,6,48,0.78) 88%); }
+  #title .card { margin: 0 auto 4.5vh; text-align: center; max-width: 860px; padding: 0 20px; }
+  #title h1 { margin: 0; font-size: clamp(42px, 7.5vw, 84px); font-weight: 950; letter-spacing: 1px;
+    background: linear-gradient(90deg, #ffd83d, #ff8a2a, #f72f9e, #8a5cff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 4px 0 rgba(40,6,70,0.85)); }
+  #title p { margin: 6px 0 14px; font-size: clamp(15px, 2vw, 20px); font-weight: 650;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.7); }
+  #startbtn { font: inherit; font-size: 24px; font-weight: 950; letter-spacing: 1px; cursor: pointer;
+    color: #2a0a4a; background: linear-gradient(180deg, #ffe45e, #ffb03d); border: 0; border-radius: 999px;
+    padding: 14px 46px; box-shadow: 0 6px 0 #b95e12, 0 14px 34px rgba(0,0,0,0.45); }
+  #startbtn:hover { filter: brightness(1.07); }
+  #controls { margin-top: 16px; font-size: 14.5px; font-weight: 600; opacity: 0.96;
+    text-shadow: 0 2px 5px rgba(0,0,0,0.8); }
+  #controls b { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.4);
+    border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; }
+  .chips { margin-top: 12px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .chips span { font-size: 13px; font-weight: 750; padding: 5px 13px; border-radius: 999px;
+    background: rgba(18,10,38,0.66); border: 1px solid rgba(255,255,255,0.3); }
+  /* Results */
+  #results { position: fixed; top: 50%; right: 4vw; transform: translateY(-50%); width: 340px;
+    padding: 18px 22px; display: none; }
+  #results h2 { margin: 0 0 4px; font-size: 30px; font-weight: 950; color: #ffd83d; }
+  #results .sub { opacity: 0.88; margin-bottom: 12px; font-weight: 650; }
+  #results ol { margin: 0; padding: 0; list-style: none; font-size: 16.5px; font-weight: 700; }
+  #results li { display: flex; gap: 9px; align-items: center; padding: 3.5px 0; }
+  #results li.me { color: #ffd83d; }
+  #results .dot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; flex: none; }
+  #results .t { margin-left: auto; font-variant-numeric: tabular-nums; opacity: 0.9; }
+  #againbtn { margin-top: 16px; font: inherit; font-size: 18px; font-weight: 900; cursor: pointer;
+    color: #2a0a4a; background: linear-gradient(180deg, #ffe45e, #ffb03d); border: 0;
+    border-radius: 999px; padding: 10px 30px; box-shadow: 0 4px 0 #b95e12; }
+  /* Touch pedals */
+  #touch { display: none; }
+  @media (pointer: coarse) {
+    #touch { display: block; }
+    .pedal { position: fixed; bottom: 118px; width: 74px; height: 74px; border-radius: 50%;
+      background: rgba(18,10,38,0.55); border: 2px solid rgba(255,255,255,0.45); color: #fff;
+      font-size: 15px; font-weight: 900; z-index: 5; }
+    #touch-left { left: 16px; } #touch-right { left: 104px; }
+    #touch-gas { right: 16px; bottom: 200px; } #touch-brake { right: 104px; }
+    #touch-drift { right: 16px; bottom: 118px; } #touch-item { right: 104px; bottom: 200px; }
+    #minimap-wrap { display: none; }
+  }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Sunset Kart Grand Prix: a 3D kart racer. Drive with W A S D or arrow keys, drift with Shift, use items with E."></canvas>
+
+<div id="board" class="panel"><h3>STANDINGS</h3><ol id="board-list"></ol></div>
+<div id="racebar" class="panel">
+  <div id="lap">LAP <b>1</b> / 3</div>
+  <div id="timer">0:00.0</div>
+</div>
+<div id="posbox" class="panel"><div id="pos">5<small>/8</small></div><div id="poslabel">POSITION</div></div>
+<div id="minimap-wrap" class="panel"><canvas id="minimap" width="176" height="168"></canvas><div>SUNSET BAY CIRCUIT</div></div>
+<div id="itemslot" class="panel"><div id="itemicon">?</div><div id="itemname">NO ITEM</div><div id="itemhint">grab a ? box</div></div>
+<div id="speedbox" class="panel">
+  <div id="speed">0<small> km/h</small></div>
+  <div id="speedbar"><div id="speedfill"></div></div>
+</div>
+<div id="message"></div>
+<div id="countdown"></div>
+<div id="lights" class="panel"><span></span><span></span><span></span></div>
+
+<div id="results" class="panel">
+  <h2 id="results-title">FINISH!</h2>
+  <div class="sub" id="results-sub"></div>
+  <ol id="results-list"></ol>
+  <button id="againbtn">RACE AGAIN (R)</button>
+</div>
+
+<div id="title">
+  <div class="card">
+    <h1>SUNSET KART<br>GRAND PRIX</h1>
+    <p>8 karts. 3 laps. One golden-hour circuit by the bay — drift the bends,
+       grab the ? boxes, and cross the line first.</p>
+    <button id="startbtn">START RACE</button>
+    <div id="controls">
+      <b>W A S D</b> / <b>←↑↓→</b> drive &nbsp; <b>Shift</b> drift → release for boost &nbsp;
+      <b>E</b> / click use item &nbsp; <b>C</b> camera &nbsp; <b>T</b> reset &nbsp; <b>M</b> mute
+    </div>
+    <div class="chips">
+      <span>⚡ Turbo</span><span>🛡 Shield</span><span>🍌 Banana peel</span>
+      <span>★ Star power</span><span>Boost pads</span><span>Dirt shortcut — find it!</span>
+    </div>
+  </div>
+</div>
+
+<div id="touch">
+  <button class="pedal" id="touch-left" data-hold="left">◀</button>
+  <button class="pedal" id="touch-right" data-hold="right">▶</button>
+  <button class="pedal" id="touch-gas" data-hold="up">GAS</button>
+  <button class="pedal" id="touch-brake" data-hold="down">BRAKE</button>
+  <button class="pedal" id="touch-drift" data-hold="drift">DRIFT</button>
+  <button class="pedal" id="touch-item">ITEM</button>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
